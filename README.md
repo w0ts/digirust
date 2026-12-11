@@ -75,6 +75,8 @@ Your original file is unchanged. Browser saving follows your browser's download 
 
 The [macOS app](https://github.com/nzimas/digirust/releases/tag/v1.6.0) remains available. Choose/drop the same official file, select **Create patched firmware…** and a new local destination, then wait for verification. The macOS app never overwrites existing files and requires a filesystem with hard-link support, such as APFS/HFS+.
 
+**Optional: DigiRust for Multitone.** Tick **DigiRust for Multitone** before creating the file (macOS app and browser page; `--patch-multitone` on the command line) to get `Digitone_II_OS1.12_DigiRust_Multitone.syx`: the same DigiRust, plus what it needs to run from a slot of [Multitone](https://github.com/w0ts/multitone) next to other Digitone II firmwares. Leave it off for the standard file, which is unchanged. See [multitone/README.md](multitone/README.md).
+
 **Creating the file does not install it.** Device transfer is a separate, deliberate operation outside this patcher. Read the [validation and recovery limits](docs/VALIDATION.md) before deciding whether to install a generated image. Follow Elektron's documentation for your instrument and keep the official firmware available. No recovery procedure can be guaranteed by this project's local tests.
 
 ## Developer hardware report
@@ -90,6 +92,7 @@ This records the developer's experience on that instrument. It is a factual repo
 - [Build from source and command-line use](docs/BUILD.md)
 - [Validation evidence, integrity hashes and limitations](docs/VALIDATION.md)
 - [Distribution contents, attribution and licensing](docs/DISTRIBUTION.md)
+- [DigiRust for Multitone: the optional second recipe](multitone/README.md)
 - [Changes and version numbering](CHANGELOG.md)
 - [MIT License](LICENSE), [important disclaimer](DISCLAIMER.md) and [third-party notices](NOTICE.md)
 

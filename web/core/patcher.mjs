@@ -6,6 +6,10 @@ export const PINS = Object.freeze({
   additions: '23632f005d1c34b34e4fb9d2570e34be0daef899c2ea9d5db6ba997f377568d9',
   stock: '7e5b8a733d4ab1fdf7e5d22757f7d8eddaa3cbf71d0858874a791844c02ceb35',
   output: '161249fa0144d4c69a288f08698ac061a987b424a9841bd7bb035c64698fac41',
+  // DigiRust for Multitone (multitone/README.md): the second recipe, applied after DigiRust's own
+  multitoneRecipe: 'ca6978d21615a49b92cabe37971d266a446c499ff99d18fec60e8854b301ed85',
+  multitoneAdditions: '9a2a9839c8cc0dc44a4e9a9a8cecfcd92d469710cea160c881e31f595636d64e',
+  multitoneOutput: '3cfd1616016a452596922842d156fb6bc3dd29766ae2cae416511ca427b52e80',
 });
 const check = (ok, text) => { if (!ok) throw new PatchError(text); };
 const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -164,14 +168,21 @@ export function encode(blob,info) {
   }
   marker(2);return out.bytes();
 }
-export async function patch(raw,recipeBytes,additions,progress=()=>{}) {
+// layer: null (DigiRust alone, unchanged) or {recipe, additions}: DigiRust for Multitone, the second recipe applied to
+// DigiRust's verified MAIN OS (its COPY operations read that image, its ADD operations the layer's additions).
+export async function patch(raw,recipeBytes,additions,progress=()=>{},layer=null) {
   progress(5,'Checking official OS 1.12');await validateStock(raw);
   check(await digest(recipeBytes)===PINS.recipe&&await digest(additions)===PINS.additions,'Patch resource integrity check failed. Reload the site and try again.');
+  if(layer)check(await digest(layer.recipe)===PINS.multitoneRecipe&&await digest(layer.additions)===PINS.multitoneAdditions,'Multitone resource integrity check failed. Reload the site and try again.');
   const recipe=JSON.parse(new TextDecoder().decode(recipeBytes));
+  const second=layer?JSON.parse(new TextDecoder().decode(layer.recipe)):null;
+  if(second)check(second.mainInputSHA256===recipe.mainOutputSHA256&&second.baseRecipeSHA256===PINS.recipe&&second.outputSHA256===PINS.multitoneOutput,'The Multitone recipe does not belong to this DigiRust release.');
+  const want=second?PINS.multitoneOutput:PINS.output;
   progress(15,'Unpacking your operating system');const parsed=decode(raw),{blob,sections,info}=parsed;
   const main=sections.find(s=>s.id===3);check(main,'MAIN OS section missing.');
   const original=depack(blob.subarray(main.offset,main.offset+main.size));check(await digest(original)===recipe.mainInputSHA256,'Stock MAIN integrity check failed.');
-  progress(30,'Applying DigiRust');const image=applyRecipe(original,additions,recipe);check(await digest(image)===recipe.mainOutputSHA256,'Modified MAIN integrity check failed.');
+  progress(30,'Applying DigiRust');let image=applyRecipe(original,additions,recipe);check(await digest(image)===recipe.mainOutputSHA256,'Modified MAIN integrity check failed.');
+  if(second){progress(38,'Adding Multitone');image=applyRecipe(image,layer.additions,second);check(await digest(image)===second.mainOutputSHA256,'Multitone MAIN integrity check failed.');}
   progress(45,'Compressing the modified operating system');const packed=pack(image);check(equal(depack(packed),image),'Compression round-trip failed.');
   progress(75,'Rebuilding and verifying the package');const key=await findKey(blob,sections),out=new Buffer(blob.length+packed.length);
   const first=Math.min(...sections.map(s=>s.offset));out.append(blob.subarray(0,first));
@@ -180,7 +191,7 @@ export async function patch(raw,recipeBytes,additions,progress=()=>{}) {
     put32(out.a,32+s.index*16+4,p);put32(out.a,32+s.index*16+8,bytes.length);
   }
   out.zero(align(out.n+4)-out.n);out.append(await hmac(key,out.bytes()));key.fill(0);
-  const result=encode(out.bytes(),info);check(await digest(result)===PINS.output&&recipe.outputSHA256===PINS.output,'Final DigiRust package differs from the verified reference. Nothing will be downloaded.');
+  const result=encode(out.bytes(),info);check(await digest(result)===want&&recipe.outputSHA256===PINS.output,'Final DigiRust package differs from the verified reference. Nothing will be downloaded.');
   const rebuilt=decode(result);for(const s of sections.filter(s=>s.id!==3)){const r=rebuilt.sections.find(r=>r.id===s.id);check(r&&equal(blob.subarray(s.offset,s.offset+s.size),rebuilt.blob.subarray(r.offset,r.offset+r.size)),'Protected section changed.');}
-  progress(100,'DigiRust verified — ready to download');return result;
+  progress(100,second?'DigiRust for Multitone verified — ready to download':'DigiRust verified — ready to download');return result;
 }

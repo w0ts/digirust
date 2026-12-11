@@ -1,8 +1,9 @@
 const $=id=>document.getElementById(id);
-const input=$('firmware'),choose=$('choose'),drop=$('drop'),create=$('create'),cancel=$('cancel'),ack=$('ack'),download=$('download');
+const input=$('firmware'),choose=$('choose'),drop=$('drop'),create=$('create'),cancel=$('cancel'),ack=$('ack'),download=$('download'),multitone=$('multitone');
+const names={false:['Digitone_II_OS1.12_DigiRust.syx','Download verified DigiRust firmware ↓'],true:['Digitone_II_OS1.12_DigiRust_Multitone.syx','Download verified DigiRust for Multitone firmware ↓']};
 let selected=null,valid=false,worker=null,token=0,url=null,busy=false;
 function clearDownload(){if(url)URL.revokeObjectURL(url);url=null;download.hidden=true;download.removeAttribute('href');}
-function controls(){create.disabled=!valid||!ack.checked||busy;choose.disabled=busy;input.disabled=busy;ack.disabled=busy;cancel.hidden=!busy;}
+function controls(){create.disabled=!valid||!ack.checked||busy;choose.disabled=busy;input.disabled=busy;ack.disabled=busy;multitone.disabled=busy;cancel.hidden=!busy;}
 function status(title,text,type='',percent=0){$('status').className='status '+type;$('status-title').textContent=title;$('status-text').textContent=text;$('progress').value=percent;$('progress').hidden=percent===0;}
 function stop(){token++;worker?.terminate();worker=null;busy=false;controls();}
 async function start(file,action){
@@ -16,17 +17,17 @@ async function start(file,action){
       if(data.type==='progress'){status(data.text,'Keep this tab open. You can cancel at any time.','',data.value);return;}
       if(data.type==='valid'){valid=true;$('file-hint').textContent='Verified official Digitone II OS 1.12';stop();status('Official OS 1.12 verified','Input SHA-256 matches the supported OS 1.12. Review the disclaimer before patching.');return;}
       if(data.type==='done'){
-        url=URL.createObjectURL(new Blob([data.bytes],{type:'application/octet-stream'}));download.href=url;download.hidden=false;
+        url=URL.createObjectURL(new Blob([data.bytes],{type:'application/octet-stream'}));download.href=url;const [file,text]=names[!!data.multitone];download.download=file;download.textContent=text;download.hidden=false;
         stop();status('Firmware verified','Output SHA-256 verified. The download is available. Installation is separate.','success',100);download.focus();return;
       }
       valid=action==='patch';stop();status('No output created',data.text,'error');
     };
     worker.onerror=()=>{if(request!==token)return;stop();status('No output created','The browser could not complete the task. Reload and try again in a current browser.','error');};
-    worker.postMessage({action,bytes},[bytes]);
+    worker.postMessage({action,bytes,multitone:action==='patch'&&multitone.checked},[bytes]);
   }catch(e){if(request!==token)return;valid=false;stop();status('No output created',e.message,'error');}
 }
 function select(file){if(!file||busy)return;selected=file;valid=false;ack.checked=false;$('file-name').textContent=file.name;$('file-hint').textContent='Checking file identity on this device…';status('Verifying input','Computing the input SHA-256 locally.');start(file,'validate');}
-choose.onclick=()=>input.click();input.onchange=()=>select(input.files[0]);ack.onchange=controls;
+choose.onclick=()=>input.click();input.onchange=()=>select(input.files[0]);ack.onchange=controls;multitone.onchange=clearDownload;
 create.onclick=()=>{if(!selected||!valid||!ack.checked||busy)return;status('Patching firmware','Applying the patch locally.');start(selected,'patch');};
 cancel.onclick=()=>{stop();clearDownload();status('Cancelled','This attempt was cancelled. You can start again.');};
 drop.ondragover=e=>{e.preventDefault();if(!busy)drop.classList.add('drag');};drop.ondragleave=()=>drop.classList.remove('drag');

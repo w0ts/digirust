@@ -23,7 +23,7 @@ for name,p in pages.items():
   assert target.is_relative_to(WEB),link
   assert target.exists(),(name,link)
   if u.fragment and target.name in pages:assert u.fragment in pages[target.name].ids,(name,link)
-for name in ('firmware-patch.json','additions.bin'):assert (WEB/'assets'/name).read_bytes()==(ROOT/'Resources'/name).read_bytes()
+for name in ('firmware-patch.json','additions.bin','multitone-patch.json','multitone-additions.bin'):assert (WEB/'assets'/name).read_bytes()==(ROOT/'Resources'/name).read_bytes()
 for f in WEB.rglob('*'):
  if f.is_file():assert f.suffix.lower() not in {'.syx','.snap','.elf','.dat','.o'},f
 engine=(WEB/'core/patcher.mjs').read_text();worker=(WEB/'core/worker.mjs').read_text()
@@ -31,4 +31,8 @@ assert 'requestMIDIAccess' not in engine+worker+(WEB/'app.mjs').read_text()
 assert 'fetch(' not in engine
 assert worker.count('fetch(')==1 and "new URL('../assets/'" in worker
 assert '18f828f4bbff3fd0c6093657b735b2cde8a9b1c7e67212b437a78405a2fc3893' in engine
+pins=(ROOT/'Sources/Pins.swift').read_text()
+for name in ('multitone-patch.json','multitone-additions.bin'):
+ h=hashlib.sha256((ROOT/'Resources'/name).read_bytes()).hexdigest();assert h in engine and h in pins,name
+out=json.loads((ROOT/'Resources/multitone-patch.json').read_text())['outputSHA256'];assert out in engine and out in pins
 print(json.dumps({'pages':list(pages),'localLinksPassed':True,'resourcesMatchMacOSPatcher':True,'completeFirmwareIncluded':False,'browserHasNoInstrumentAccess':True},indent=2))

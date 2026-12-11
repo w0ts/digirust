@@ -31,7 +31,14 @@ try{
   await test('reject wrong-instrument file',()=>{const b=raw.slice();b[4]=0x0e;return assert.rejects(patch(b,recipe,additions));});
   await test('reject tampered recipe',()=>{const b=recipe.slice();b[10]^=1;return assert.rejects(patch(raw,b,additions));});
   await test('reject tampered additions',()=>{const b=additions.slice();b[0]^=1;return assert.rejects(patch(raw,recipe,b));});
+  const layer={recipe:new Uint8Array(await readFile(root+'web/assets/multitone-patch.json')),additions:new Uint8Array(await readFile(root+'web/assets/multitone-additions.bin'))};
+  let mt;
+  await test('exact DigiRust for Multitone output and unchanged input',async()=>{mt=await patch(raw,recipe,additions,()=>{},layer);assert.equal(await digest(mt),PINS.multitoneOutput);assert.deepEqual(raw,original);});
+  await test('DigiRust alone unchanged beside the Multitone build',async()=>{assert.equal(await digest(await patch(raw,recipe,additions)),PINS.output);});
+  await test('reject tampered Multitone recipe',()=>{const b=layer.recipe.slice();b[10]^=1;return assert.rejects(patch(raw,recipe,additions,()=>{},{...layer,recipe:b}));});
+  await test('reject tampered Multitone additions',()=>{const b=layer.additions.slice();b[0]^=1;return assert.rejects(patch(raw,recipe,additions,()=>{},{...layer,additions:b}));});
+  await test('reject the Multitone build as input',()=>assert.rejects(patch(mt,recipe,additions,()=>{},layer)));
   console.log('EXACT_PACKAGE_SECONDS',((Date.now()-start)/1000).toFixed(2));
  }
- console.log(JSON.stringify({passed:cases,exactPackageTest:!!stockPath,outputSHA256:stockPath?PINS.output:null,instrumentAccessed:false}));
+ console.log(JSON.stringify({passed:cases,exactPackageTest:!!stockPath,outputSHA256:stockPath?PINS.output:null,multitoneOutputSHA256:stockPath?PINS.multitoneOutput:null,instrumentAccessed:false}));
 }finally{await rm(temp,{recursive:true,force:true});}

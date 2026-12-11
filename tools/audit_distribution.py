@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib, json, re
 ROOT = Path(__file__).resolve().parents[1]
-PUBLIC_DIRS = ('Sources', 'Resources', 'Vendor', 'Artwork', 'docs', 'validation', 'tools', '.github', 'web', 'tests')
+PUBLIC_DIRS = ('Sources', 'Resources', 'Vendor', 'Artwork', 'docs', 'validation', 'tools', '.github', 'web', 'tests', 'multitone')
 PUBLIC_FILES = ('README.md', 'NOTICE.md', 'DigiRust-Features.md', 'CHANGELOG.md', 'LICENSE', 'DISCLAIMER.md', 'build.sh', '.gitignore')
 FORBIDDEN = {'.syx', '.elf', '.o', '.snap', '.dat', '.log'}
 # Complete known stock/generated transport and MAIN images, never publication assets.
@@ -20,6 +20,10 @@ FIRMWARE_HASHES = {
  '161249fa0144d4c69a288f08698ac061a987b424a9841bd7bb035c64698fac41',
  '512704de744afc2abcb4b6b4d0b61c8eb7e04a003fddaa4b9d4b8d1bde081f3b',
 }
+# DigiRust for Multitone (multitone/README.md): its complete MAIN and package hashes, from its own recipe
+_mt = json.loads((ROOT / 'Resources/multitone-patch.json').read_text())
+FIRMWARE_HASHES |= {_mt['mainOutputSHA256'], _mt['outputSHA256']}
+BINARIES = ('additions.bin', 'multitone-additions.bin')
 def sha(data): return hashlib.sha256(data).hexdigest()
 def public_files():
  result = [ROOT / n for n in PUBLIC_FILES]
@@ -29,17 +33,17 @@ def public_files():
 def check_asset(name, data):
  assert Path(name).suffix.lower() not in FORBIDDEN, f'Firmware/research file: {name}'
  assert sha(data) not in FIRMWARE_HASHES, f'Complete firmware: {name}'
- if Path(name).suffix == '.bin': assert Path(name).name == 'additions.bin', f'Unexpected binary: {name}'
+ if Path(name).suffix == '.bin': assert Path(name).name in BINARIES, f'Unexpected binary: {name}'
 def audit():
  files = public_files()
  for p in files:
   assert p.exists() and not p.is_symlink(), p
   check_asset(str(p.relative_to(ROOT)), p.read_bytes())
- for name in ['firmware-patch.json', 'additions.bin']:
+ for name in ['firmware-patch.json', 'additions.bin', 'multitone-patch.json', 'multitone-additions.bin']:
   web = ROOT / 'web/assets' / name
   if web.exists(): assert web.read_bytes() == (ROOT / 'Resources' / name).read_bytes(), name
  pins = (ROOT / 'Sources/Pins.swift').read_text()
- for symbol, name in [('recipePin', 'firmware-patch.json'), ('additionsPin', 'additions.bin')]:
+ for symbol, name in [('recipePin', 'firmware-patch.json'), ('additionsPin', 'additions.bin'), ('multitoneRecipePin', 'multitone-patch.json'), ('multitoneAdditionsPin', 'multitone-additions.bin')]:
   pin = re.search(symbol + r' = "([0-9a-f]{64})"', pins).group(1)
   assert sha((ROOT / 'Resources' / name).read_bytes()) == pin, name
  for name in ['LICENSE', 'DISCLAIMER.md', 'Resources/GCC-GPL.txt', 'Resources/GCC-Runtime-Exception.txt', 'Vendor/elektron-firmware-tool/LICENSE', 'Vendor/elektron-firmware-tool/PROVENANCE.md']:

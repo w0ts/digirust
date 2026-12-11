@@ -13,11 +13,28 @@ struct Recipe: Decodable {
     let release, stockOS, stockSHA256, mainInputSHA256, mainOutputSHA256, outputSHA256: String
     let outputSize: Int
     let operations: [[Int]]
+    let baseRecipeSHA256: String?   // the Multitone recipe only: the DigiRust recipe it is applied after
+}
+/// Applies one COPY/ADD recipe: COPY (0) reads `main`, ADD (1) reads `additions`.
+func applyRecipe(_ recipe: Recipe, main: Data, additions: Data) throws -> Data {
+    var result = Data(); result.reserveCapacity(recipe.outputSize)
+    for op in recipe.operations {
+        guard op.count == 3, op[0] == 0 || op[0] == 1, op[1] >= 0, op[2] > 0 else { throw fail("Invalid patch operation.") }
+        let source = op[0] == 0 ? main : additions
+        guard op[1] <= source.count, op[2] <= source.count - op[1], op[2] <= recipe.outputSize - result.count else {
+            throw fail("Patch operation exceeds its permitted range.")
+        }
+        result.append(source.subdata(in: op[1]..<(op[1] + op[2])))
+    }
+    guard result.count == recipe.outputSize, digest(result) == recipe.mainOutputSHA256 else { throw fail("The modified operating system failed verification.") }
+    return result
 }
 final class Engine {
     let resources: URL
     let recipe: Recipe
     let additions: Data
+    let multitoneRecipe: Recipe
+    let multitoneAdditions: Data
     init() throws {
         guard let resources = Bundle.main.resourceURL else { throw fail("Application resources are missing.") }
         self.resources = resources
@@ -32,6 +49,17 @@ final class Engine {
         recipe = try JSONDecoder().decode(Recipe.self, from: bytes)
         guard recipe.format == 1, recipe.outputSize > 0, recipe.outputSize < 8_000_000 else {
             throw fail("Unsupported patch format.")
+        }
+        let mtBytes = try Data(contentsOf: resources.appendingPathComponent("multitone-patch.json"))
+        multitoneAdditions = try Data(contentsOf: resources.appendingPathComponent("multitone-additions.bin"))
+        guard digest(mtBytes) == multitoneRecipePin, digest(multitoneAdditions) == multitoneAdditionsPin else {
+            throw fail("The Multitone resources failed their integrity check. Obtain a fresh copy of the patcher.")
+        }
+        multitoneRecipe = try JSONDecoder().decode(Recipe.self, from: mtBytes)
+        guard multitoneRecipe.format == 1, multitoneRecipe.outputSize > 0, multitoneRecipe.outputSize < 8_000_000,
+              multitoneRecipe.mainInputSHA256 == recipe.mainOutputSHA256, multitoneRecipe.baseRecipeSHA256 == recipePin,
+              multitoneRecipe.outputSHA256 == multitoneOutputPin else {
+            throw fail("The Multitone recipe does not belong to this DigiRust release.")
         }
     }
     func readStock(_ input: URL) throws -> Data {
@@ -61,7 +89,8 @@ final class Engine {
             throw fail("Firmware processing failed. No output was saved. Check that the disk has free space and reinstall the patcher if this persists.")
         }
     }
-    func patch(input: URL, output: URL, progress: @escaping (Double, String) -> Void) throws {
+    /// multitone: false = DigiRust (unchanged); true = DigiRust for Multitone (the second recipe applied after it).
+    func patch(input: URL, output: URL, multitone: Bool = false, progress: @escaping (Double, String) -> Void) throws {
         let fm = FileManager.default
         // Reject symlinks, existing files and collisions; never replace an input or earlier output.
         guard output.standardizedFileURL.resolvingSymlinksInPath() != input.standardizedFileURL.resolvingSymlinksInPath(),
@@ -80,16 +109,12 @@ final class Engine {
         let main = try Data(contentsOf: temporary.appendingPathComponent("section_3_MAIN_OS.bin"))
         guard digest(main) == recipe.mainInputSHA256 else { throw fail("The stock operating system section failed verification.") }
         progress(0.35, "Applying DigiRust…")
-        var result = Data(); result.reserveCapacity(recipe.outputSize)
-        for op in recipe.operations {
-            guard op.count == 3, op[0] == 0 || op[0] == 1, op[1] >= 0, op[2] > 0 else { throw fail("Invalid patch operation.") }
-            let source = op[0] == 0 ? main : additions
-            guard op[1] <= source.count, op[2] <= source.count - op[1], op[2] <= recipe.outputSize - result.count else {
-                throw fail("Patch operation exceeds its permitted range.")
-            }
-            result.append(source.subdata(in: op[1]..<(op[1] + op[2])))
+        var result = try applyRecipe(recipe, main: main, additions: additions)
+        if multitone {
+            progress(0.45, "Adding Multitone…")
+            result = try applyRecipe(multitoneRecipe, main: result, additions: multitoneAdditions)
         }
-        guard result.count == recipe.outputSize, digest(result) == recipe.mainOutputSHA256 else { throw fail("The modified operating system failed verification.") }
+        let expected = multitone ? multitoneOutputPin : recipe.outputSHA256
         let patchedMain = temporary.appendingPathComponent("modified-main.bin")
         try result.write(to: patchedMain)
         let candidate = temporary.appendingPathComponent("candidate.syx")
@@ -97,7 +122,7 @@ final class Engine {
         try runTool(["-i", snapshot.path, "-c", "3", patchedMain.path, "-l", "0", "-o", candidate.path], in: temporary)
         progress(0.85, "Verifying the complete DigiRust package…")
         let final = try Data(contentsOf: candidate)
-        guard digest(final) == recipe.outputSHA256 else { throw fail("The completed firmware differs from the verified DigiRust release. No output was saved.") }
+        guard digest(final) == expected else { throw fail("The completed firmware differs from the verified DigiRust release. No output was saved.") }
         try runTool(["-i", candidate.path], in: temporary)
         // Publish a completely written file using an atomic, exclusive hard link on the destination volume.
         let staging = output.deletingLastPathComponent().appendingPathComponent(".DigiRust-" + UUID().uuidString)
@@ -108,6 +133,6 @@ final class Engine {
         do { try handle.write(contentsOf: final); guard fsync(fd) == 0 else { throw fail("Could not finish writing the output file.") }; try handle.close() }
         catch { try? handle.close(); throw error }
         guard Darwin.link(staging.path, output.path) == 0 else { throw fail("Could not save the output. Use a new filename on a local APFS or HFS+ volume; existing files are never replaced.") }
-        progress(1, "DigiRust created and verified.")
+        progress(1, multitone ? "DigiRust for Multitone created and verified." : "DigiRust created and verified.")
     }
 }

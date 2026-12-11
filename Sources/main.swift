@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let choose = RustButton(title: "Choose file…", target: nil, action: nil)
     let create = RustButton(title: "Create patched firmware…", target: nil, action: nil)
     let reveal = RustButton(title: "Show in Finder", target: nil, action: nil)
+    let multitone = NSButton(checkboxWithTitle: "DigiRust for Multitone (optional): also runs from a Multitone slot next to other firmwares", target: nil, action: nil)
     let bar = NSProgressIndicator()
     var drop: FirmwareDrop!
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -129,6 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         inset(fileContents, in: drop, amount: 20); inset(drop, in: fileCard, amount: 0)
         let releaseCard = Card()
         let releaseContents = stack([label("02   DIGIRUST", 16, .semibold, Palette.accent), label("Patch, kit, pattern & phrase generators", 21, .semibold), label("Adjustable kit Brutality, performance macros and drone latch.", 18, .regular, Palette.secondary)], spacing: 8)
+        multitone.state = .off; multitone.font = NSFont.systemFont(ofSize: 16)
+        multitone.contentTintColor = Palette.accent
+        multitone.setAccessibilityLabel("Create DigiRust for Multitone instead of the standard DigiRust file")
+        releaseContents.addArrangedSubview(multitone)
         inset(releaseContents, in: releaseCard, amount: 20)
         create.primary = true; create.isBordered = false; create.target = self; create.action = #selector(createFile); create.keyEquivalent = "\r"; create.isEnabled = false
         reveal.isBordered = false; reveal.target = self; reveal.action = #selector(revealFile); reveal.isHidden = true
@@ -162,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSAccessibility.post(element: status, notification: .valueChanged)
     }
     func setBusy(_ value: Bool) {
+        multitone.isEnabled = !value
         if value { bar.isHidden = false }
         busy = value; choose.isEnabled = !value; create.isEnabled = !value && input != nil; drop.enabled = !value
         window.standardWindowButton(.closeButton)?.isEnabled = !value
@@ -190,7 +196,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func revealFile() { if let output = savedOutput { NSWorkspace.shared.activateFileViewerSelecting([output]) } }
     @objc func createFile() {
         guard let input = input, let engine = engine, !busy else { return }
-        let panel = NSSavePanel(); panel.allowedFileTypes = ["syx"]; panel.nameFieldStringValue = "Digitone_II_OS1.12_DigiRust.syx"
+        let forMultitone = multitone.state == .on
+        let panel = NSSavePanel(); panel.allowedFileTypes = ["syx"]
+        panel.nameFieldStringValue = forMultitone ? "Digitone_II_OS1.12_DigiRust_Multitone.syx" : "Digitone_II_OS1.12_DigiRust.syx"
         panel.message = "Save a new DigiRust firmware file. Existing files are never replaced."
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let output = panel.url, let self = self else { return }
@@ -198,11 +206,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.statusTitle.stringValue = "Creating your firmware"; self.statusTitle.textColor = Palette.text
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    try engine.patch(input: input, output: output) { value, message in DispatchQueue.main.async { self.bar.doubleValue = value; self.status.stringValue = message } }
+                    try engine.patch(input: input, output: output, multitone: forMultitone) { value, message in DispatchQueue.main.async { self.bar.doubleValue = value; self.status.stringValue = message } }
                     DispatchQueue.main.async {
                         self.setBusy(false); self.savedOutput = output; self.reveal.isHidden = false
                         self.statusTitle.stringValue = "Your firmware is ready"; self.statusTitle.textColor = Palette.success
-                        self.status.stringValue = "DigiRust verified and saved. Show in Finder to locate your file."
+                        self.status.stringValue = (forMultitone ? "DigiRust for Multitone" : "DigiRust") + " verified and saved. Show in Finder to locate your file."
                         NSAccessibility.post(element: self.status, notification: .valueChanged)
                     }
                 } catch { DispatchQueue.main.async { self.setBusy(false); self.showError(error) } }
@@ -211,13 +219,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 if CommandLine.arguments.count > 1 {
-    guard CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--patch" else {
-        fputs("Usage: DigiRust --patch stock.syx new-output.syx\n", stderr); exit(2)
+    let mode = CommandLine.arguments[1]
+    guard CommandLine.arguments.count == 4, mode == "--patch" || mode == "--patch-multitone" else {
+        fputs("Usage: DigiRust --patch | --patch-multitone stock.syx new-output.syx\n", stderr); exit(2)
     }
     do {
         let engine = try Engine()
-        try engine.patch(input: URL(fileURLWithPath: CommandLine.arguments[2]), output: URL(fileURLWithPath: CommandLine.arguments[3])) { _, message in print(message) }
-        print("SHA-256: \(engine.recipe.outputSHA256)")
+        let forMultitone = mode == "--patch-multitone"
+        try engine.patch(input: URL(fileURLWithPath: CommandLine.arguments[2]), output: URL(fileURLWithPath: CommandLine.arguments[3]), multitone: forMultitone) { _, message in print(message) }
+        print("SHA-256: \(forMultitone ? multitoneOutputPin : engine.recipe.outputSHA256)")
     } catch { fputs("Error: \(error.localizedDescription)\n", stderr); exit(1) }
 } else {
     let app = NSApplication.shared
