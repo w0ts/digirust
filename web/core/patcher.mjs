@@ -7,9 +7,9 @@ export const PINS = Object.freeze({
   stock: '7e5b8a733d4ab1fdf7e5d22757f7d8eddaa3cbf71d0858874a791844c02ceb35',
   output: '161249fa0144d4c69a288f08698ac061a987b424a9841bd7bb035c64698fac41',
   // DigiRust for Multitone (multitone/README.md): the second recipe, applied after DigiRust's own
-  multitoneRecipe: 'ca6978d21615a49b92cabe37971d266a446c499ff99d18fec60e8854b301ed85',
-  multitoneAdditions: '9a2a9839c8cc0dc44a4e9a9a8cecfcd92d469710cea160c881e31f595636d64e',
-  multitoneOutput: '3cfd1616016a452596922842d156fb6bc3dd29766ae2cae416511ca427b52e80',
+  multitoneRecipe: 'c762c26a9fed3c37034c1839ee53b9d4d5c13a7000914ba3ade37ee78e9fc26e',
+  multitoneAdditions: '450c9832be8b5fe4febc2de225914e58ab7c9d524eae960cf7bea6018de8d294',
+  multitoneOutput: '0da84f8a33c7c5b01ca5bd45ac5331855b91539d02f0ba5b907a6333a602f596',
 });
 const check = (ok, text) => { if (!ok) throw new PatchError(text); };
 const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);

@@ -53,7 +53,9 @@ _Static_assert(sizeof(struct mt_root) == 32u, "Multitone s1.h struct mt1_root: 8
 u32 drmt_state D_ = 0;
 u32 drmt_calls D_ = 0;
 static u32 drmt_mono D_ = 0, drmt_last D_ = 0, drmt_polls D_ = 0, drmt_done D_ = 0;
-static u8 drmt_sec[512] __attribute__((section(".data"), aligned(16)));
+/* the root sector's buffer: in BSS (zeroed by the platform loader), never in the image: stock's +Drive read fills it
+ * by DMA, and a DMA target inside the build's image is what the RAM guard forbids (2026-12-12, run GLK) */
+static u8 drmt_sec[512] __attribute__((aligned(16)));
 
 static u32 crc32(const u8 *b, u32 n)
 {

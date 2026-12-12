@@ -8,14 +8,14 @@ registry line 6 (`w0ts . DigiRust`, id `DRST`).
 `Digitone_II_OS1.12_DigiRust.syx` (sha256 `161249fa…`), byte for byte. "DigiRust for Multitone" is a checkbox in the
 macOS app and on the browser page (and `DigiRust --patch-multitone stock.syx out.syx` on the command line). It gives
 `Digitone_II_OS1.12_DigiRust_Multitone.syx`, sha256
-`3cfd1616016a452596922842d156fb6bc3dd29766ae2cae416511ca427b52e80`, and both patchers give the same bytes from the
+`0da84f8a33c7c5b01ca5bd45ac5331855b91539d02f0ba5b907a6333a602f596`, and both patchers give the same bytes from the
 same official file.
 
 ## How it is made
 
 The patchers apply DigiRust's own recipe first, exactly as before. Then they apply a second COPY/ADD recipe
 (`Resources/multitone-patch.json`, `Resources/multitone-additions.bin`): its COPY operations read DigiRust's
-verified MAIN OS, and its ADD operations read the 1,421 bytes of additions. Every resource and the result are pinned
+verified MAIN OS, and its ADD operations read the 909 bytes of additions. Every resource and the result are pinned
 (`Sources/Pins.swift`, `web/core/patcher.mjs`), as for DigiRust itself.
 
 The second recipe changes three things in DigiRust's MAIN OS and touches none of DigiRust's own bytes:
@@ -25,7 +25,7 @@ The second recipe changes three things in DigiRust's MAIN OS and touches none of
 | 0x4000053E, the start-up calls `jsr data_init ; jsr bss_clear` | `4ebaff1c4ebaff6e` | `jsr` to the platform loader + `nop` |
 | 0x4028DFAE, a 138-byte cave (zeros in stock and in DigiRust) | zeros | the platform loader (132 bytes) |
 | 0x4002E464, the UI loop's redraw test `jsr 0x4011D5D4` | `4eb94011d5d4` | `jsr drmt_ui` |
-| after DigiRust's MAIN OS (0x403495A0) | – | a DNFW area with one CODE chunk (1,240 bytes) |
+| after DigiRust's MAIN OS (0x403495A0) | – | a DNFW area with one CODE chunk (728 bytes + 512 bytes of BSS) |
 
 The platform loader is the one dn2-wishes uses (`csrc/runtime/loader.S`), with its area address moved to DigiRust's
 image end. It runs stock's data init and copies the CODE chunk to 0x46740000, above stock's BSS. Only after that
@@ -64,3 +64,10 @@ This needs the standard library only, and it writes the two resources and the pi
 writes nothing and fails if they are stale. To recompile the layer's C (`layer_code.json`), use
 `gen_layer_code.py`, which needs an m68k GCC and dn2-wishes' `dnfw` build package. The patchers never run either
 script.
+
+## Licence
+
+The layer's own code (`multitone/csrc`, `build_layer.py`, `gen_layer_code.py`) is MIT, like DigiRust. The platform
+loader is not: its 132 bytes (inside `layer_code.json` and `Resources/multitone-additions.bin`) are compiled from
+`csrc/runtime/loader.S` of [De-Pattern/dn2mk2-firmware](https://github.com/De-Pattern/dn2mk2-firmware), which is
+licensed AGPL-3.0, and its source is there. Only this optional build carries it; the standard DigiRust file does not.
