@@ -8,7 +8,7 @@ registry line 6 (`w0ts . DigiRust`, id `DRST`).
 `Digitone_II_OS1.12_DigiRust.syx` (sha256 `161249fa…`), byte for byte. "DigiRust for Multitone" is a checkbox in the
 macOS app and on the browser page (and `DigiRust --patch-multitone stock.syx out.syx` on the command line). It gives
 `Digitone_II_OS1.12_DigiRust_Multitone.syx`, sha256
-`29d407b2155dcd536a6a378f1232b09c156105945f72cc864675993622456720`, and both patchers give the same bytes from the
+`649dccd73bae66871d76f819e2d58a139bf889fba9ec6f910c5164d6e331939a`, and both patchers give the same bytes from the
 same official file.
 
 ## How it is made
@@ -57,7 +57,9 @@ dn2-wishes' files as they are but for three sector buffers moved to BSS (below) 
   (kits, sounds, patterns) saved by stock's savers, its values reset at restart, and it has no site in the settings'
   LOAD or SAVE; so nothing is remapped and its stamp lists stock's machine types.
 - **The 7D 03 receiver** (`vendor/csrc/multitone/guestrx.c`): install into a slot, PICK, FORGET, ROUTE, NOTE and
-  RESTART from the Multitone manager. RESTART only while REMOTE CONTROL is ON.
+  RESTART from the Multitone manager. RESTART only while REMOTE CONTROL is ON. A BEGIN2 is checked against the
+  guest-size limits the booting stage 1 publishes (its services entry MT_SV_LIMITS, stage 1 1.1.0), else the compiled
+  ones, so a later stage 1 can raise them without a new DigiRust build.
 - **REMOTE CONTROL** (`drset.c`, `drusb.S`): a fourth row in SETTINGS > SYSTEM > USB CONFIG, as in Wishes. ON by
   default; a FACTORY RESET turns it OFF. Kept in `DRSS`, DigiRust's own settings sector, the first sector of its
   +Drive range END-0xFFF..END-0x800 (registry line 6): `'DRSS'`, version 1, flags (bit 0: OFF), check.
@@ -74,7 +76,7 @@ dn2-wishes' files as they are but for three sector buffers moved to BSS (below) 
 - **The healthy report** (`drmt.c`): after 30 s of UI, only when the Multitone kernel booted it, it clears the
   root's pending and tries, so stage 1 keeps this pick. Flashed as the OS (no stage 1), it reads and writes nothing.
 
-RAM: the chunk 0x46740000..0x4674a2f4 (36,844 bytes of image, then 4,872 bytes of BSS: the sector buffers stock's
+RAM: the chunk 0x46740000..0x4674a40c (37,124 bytes of image, then 4,872 bytes of BSS: the sector buffers stock's
 +Drive driver reads and writes by DMA live in BSS, never in the image: the layer's own, boot112.c's, and the three in
 the vendored C, slotchk112.c `head` and `stamp` and guestrx.c `sec`, which dn2-wishes keeps in `.data`). It is outside everything stock 1.12 writes (dn2-wishes'
 measured map and the +Drive bounce buffer), inside registry line 6's RAM 0x46740000..0x46800000. DigiRust's own 2 MiB
