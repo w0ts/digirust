@@ -1,6 +1,6 @@
 let recipePin = "18f828f4bbff3fd0c6093657b735b2cde8a9b1c7e67212b437a78405a2fc3893"
 let additionsPin = "23632f005d1c34b34e4fb9d2570e34be0daef899c2ea9d5db6ba997f377568d9"
 // DigiRust for Multitone (multitone/README.md): the second recipe, applied after DigiRust's own
-let multitoneRecipePin = "f94db23c62b1eda277ccfc9d6b05238327e18890b606bff13215878eeeb542ad"
-let multitoneAdditionsPin = "2c0af64681adef58037a58b94d9210a7f7c057dd0f04ca4b7519f9939630ee23"
-let multitoneOutputPin = "71e38587bb451d4875583cacda47e76a20e917e65958fd7afc16091374f8c711"
+let multitoneRecipePin = "2b80d2cf39e66aba2ecff5a12e05ade2cfcf8ebc449e14ac54121abe597a6ed4"
+let multitoneAdditionsPin = "7585bafa8846174352a3ee1c6c0554c1802f51fe67f9497f51e78fbb80298c6a"
+let multitoneOutputPin = "29d407b2155dcd536a6a378f1232b09c156105945f72cc864675993622456720"

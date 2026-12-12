@@ -9,7 +9,8 @@ multitone/layer_code.json:
   - the start-up calls at 0x4000053E (`jsr data_init ; jsr bss_clear`) become one call of the layer's start-up loader
     (multitone/csrc/drld.S, w0ts' own, MIT) in the clean cave at 0x4028DFAE;
   - the layer's DNFW area (one CODE chunk) appended after DigiRust's MAIN OS;
-  - one site per hook in layer_code.json "sites" (stock bytes checked first).
+  - one site per hook in layer_code.json "sites": a jsr or jmp over whole stock instructions, nops to their length
+    (stock bytes checked first, and the "context" bytes around them).
 
 The loader copies the CODE chunk to its RAM (above stock's BSS) and only then calls the BSS clear, which DigiRust's
 hook runs: DigiRust installs itself as before, and its clear (it starts at its own image end) erases the area only
@@ -83,9 +84,16 @@ def layer(dr_main: bytes, spec: dict) -> bytes:
     edit(img, p["cave_va"], bytes(p["cave_cap"]), bytes(p["link_va"] - p["cave_va"]) + loader
          + bytes(p["cave_va"] + p["cave_cap"] - p["link_va"] - len(loader)), "the loader's cave")
     edit(img, p["calls_va"], bytes.fromhex(p["calls_stock"]), bytes.fromhex(p["hook"]), "the start-up calls")
+    for va, want in spec.get("context", []):
+        at = va - BASE
+        if img[at:at + len(want) // 2].hex() != want:
+            raise SystemExit(f"0x{va:08x}: not stock 1.12's bytes around a site ({want})")
     for name, s in spec["sites"].items():
+        old = bytes.fromhex(s["stock"])
         new = bytes.fromhex(s["op"]) + spec["symbols"][s["to"]].to_bytes(4, "big")
-        edit(img, s["va"], bytes.fromhex(s["stock"]), new, f"site {name}")
+        if len(old) < len(new) or (len(old) - len(new)) % 2:
+            raise SystemExit(f"site {name}: {len(old)} B cannot hold a {len(new)} B jsr / jmp")
+        edit(img, s["va"], old, new + bytes.fromhex("4e71") * ((len(old) - len(new)) // 2), f"site {name}")
     return bytes(img) + area(spec)
 
 

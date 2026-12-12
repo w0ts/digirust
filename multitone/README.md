@@ -15,44 +15,60 @@ same official file.
 
 The patchers apply DigiRust's own recipe first, exactly as before. Then they apply a second COPY/ADD recipe
 (`Resources/multitone-patch.json`, `Resources/multitone-additions.bin`): its COPY operations read DigiRust's
-verified MAIN OS, and its ADD operations read the 903 bytes of additions. Every resource and the result are pinned
+verified MAIN OS, and its ADD operations read the layer's additions. Every resource and the result are pinned
 (`Sources/Pins.swift`, `web/core/patcher.mjs`), as for DigiRust itself.
 
-The second recipe changes three things in DigiRust's MAIN OS and touches none of DigiRust's own bytes:
+The second recipe touches none of DigiRust's own bytes and none of its ten sites. It writes:
 
 | where | stock / DigiRust bytes | becomes |
 |---|---|---|
 | 0x4000053E, the start-up calls `jsr data_init ; jsr bss_clear` | `4ebaff1c4ebaff6e` | `jsr` to the start-up loader + `nop` |
-| 0x4028DFAE, a 138-byte cave (zeros in stock and in DigiRust) | zeros | the start-up loader (124 bytes, `multitone/csrc/drld.S`) |
-| 0x4002E464, the UI loop's redraw test `jsr 0x4011D5D4` | `4eb94011d5d4` | `jsr drmt_ui` |
-| after DigiRust's MAIN OS (0x403495A0) | – | a DNFW area with one CODE chunk (728 bytes + 512 bytes of BSS) |
+| 0x4028DFAE, a 138-byte cave (zeros in stock and in DigiRust) | zeros | the start-up loader (124 bytes, `csrc/drld.S`) |
+| 13 stock 1.12 sites that DigiRust leaves as stock (`gen_layer_code.py` SITES, each checked) | stock's | a `jsr` / `jmp` into the layer, `nop`s to the length |
+| after DigiRust's MAIN OS (0x403495A0) | – | a DNFW area with one CODE chunk |
 
-The start-up loader (`multitone/csrc/drld.S`) runs stock's data init, reads the appended area, copies the CODE
-chunk's image to 0x46740000 (above stock's BSS), zeroes its BSS, and restores the registers it used. Only after that
-does it go on to the BSS clear, which is DigiRust's own hook. DigiRust's loader then runs as before: its clear starts at
-its image end and erases the area only once the chunk has been copied out. It takes its 2 MiB block from stock's
-allocator, or falls back to plain stock.
+The 13 sites are stage 1's stock 1.12 member's (dn2-wishes `csrc/multitone/s1hook.S`) plus USB CONFIG's rebuild:
+the boot routine's eMMC-ready store (0x400CF0F2), the UI loop's redraw test (0x4002E464), the SysEx router
+(0x4012197A), the project settings LOAD and SAVE (0x400DF58C, 0x400DF89E), the hold's three (0x400BB4A0, 0x4002F170,
+0x40040282), the slot load and isWriteProtected (0x4009DD8C, 0x4012D888), the project LOAD and NEW counts
+(0x40042ED2, 0x40042AF0), and USB CONFIG's rebuild (0x40105220).
 
-## The layer (`multitone/csrc`)
+The start-up loader (`csrc/drld.S`) runs stock's data init, reads the appended area, copies the CODE chunk's image
+to 0x46740000 (above stock's BSS), zeroes its BSS, and restores the registers it used. Only after that does it go on
+to the BSS clear, which is DigiRust's own hook. DigiRust's loader then runs as before: its clear starts at its image
+end and erases the area only once the chunk has been copied out. It takes its 2 MiB block from stock's allocator, or
+falls back to plain stock (its sites put back).
 
-- `drmt_desc`: the MTFW descriptor (Multitone `spec/identity.md` 3.4): line 6, version 1.6.0, no machine types of its
-  own (it runs stock's 0..4). It opens Elektron's projects from 1.0 to 1.12 and its own. There is exactly one copy in
-  the build.
-- `drmt_ui` / `drmt_poll`: called from the UI loop. After 30 s of UI it sends the healthy report, once.
-- `drmt_healthy`: only when the Multitone kernel booted it, the report clears the root's pending and tries, so stage
-  1 keeps this pick. Flashed as the OS (no stage 1), it reads and writes nothing.
+## The layer: a full Multitone member
 
-RAM: the chunk 0x46740000..0x467404D8 (728 bytes of image, then 512 bytes of BSS: the root sector's buffer, which
-stock's +Drive read fills by DMA). It is outside everything stock 1.12 writes (dn2-wishes' measured map and the +Drive bounce buffer). DigiRust's own 2 MiB block,
-0x4464BBF0..0x4484BBF0, is stock heap.
+`csrc/` is the glue (w0ts, MIT); `vendor/csrc/` is Multitone's shared C (`vendor/LICENSE`), dn2-wishes' files as they
+are but for three sector buffers moved to BSS (below). Stage
+1's stock 1.12 member (dn2-wishes `csrc/multitone/s1member.c`) is the model.
 
-## Not in this build yet
+- **Identity** (`drmt.c`): the MTFW descriptor (Multitone `spec/identity.md` 3.4): line 6, version 1.6.0, no machine
+  types of its own (it runs stock's 0..4); it opens Elektron's projects from 1.0 to 1.12 and its own. There is exactly
+  one descriptor in the build. **When DigiRust has fallen back** (its hook at 0x40025BAA holds stock's bytes, read at
+  power-on), the build is plain stock, so it stamps and checks as stock 1.12 (registry line 0), as stage 1's own
+  member does.
+- **The data rule** (`drcell.c`, Multitone `spec/data-rule.md`): the project stamp at every settings SAVE (a 14-byte
+  link in the settings' stored tail, the record in a DN2W cell), every other firmware's section kept byte for byte;
+  the working project's check at power-on (`boot112.c`) and a slot's check before it loads (`slotchk112.c`), with
+  stock's own YES / NO window. DigiRust keeps no state of its own in a project: what it generates is stock's own data
+  (kits, sounds, patterns) saved by stock's savers, its values reset at restart, and it has no site in the settings'
+  LOAD or SAVE; so nothing is remapped and its stamp lists stock's machine types.
+- **The 7D 03 receiver** (`vendor/csrc/multitone/guestrx.c`): install into a slot, PICK, FORGET, ROUTE, NOTE and
+  RESTART from the Multitone manager. RESTART only while REMOTE CONTROL is ON.
+- **REMOTE CONTROL** (`drset.c`, `drusb.S`): a fourth row in SETTINGS > SYSTEM > USB CONFIG, as in Wishes. ON by
+  default; a FACTORY RESET turns it OFF. Kept in `DRSS`, DigiRust's own settings sector, the first sector of its
+  +Drive range END-0xFFF..END-0x800 (registry line 6): `'DRSS'`, version 1, flags (bit 0: OFF), check.
+- **The healthy report** (`drmt.c`): after 30 s of UI, only when the Multitone kernel booted it, it clears the
+  root's pending and tries, so stage 1 keeps this pick. Flashed as the OS (no stage 1), it reads and writes nothing.
 
-- **The 7D 03 receiver** (install into a slot, PICK, RESTART from the Multitone manager), with a REMOTE CONTROL row in
-  DigiRust's SYSTEM menu and its own settings sector (`DRSS`, END-0xFFF..END-0x800). Without it, DigiRust for
-  Multitone is installed and picked from stage 1 or from another member's manager, not from DigiRust itself.
-- **The project stamps and the per-item cells** (Multitone `spec/data-rule.md`): DigiRust saves projects as stock
-  does, so another member sees them as stock projects.
+RAM: the chunk 0x46740000..0x46748188 (30,376 bytes of image, then 2,784 bytes of BSS: the sector buffers stock's
++Drive driver reads and writes by DMA live in BSS, never in the image: the layer's own, boot112.c's, and the three in
+the vendored C, slotchk112.c `head` and `stamp` and guestrx.c `sec`, which dn2-wishes keeps in `.data`). It is outside everything stock 1.12 writes (dn2-wishes'
+measured map and the +Drive bounce buffer), inside registry line 6's RAM 0x46740000..0x46800000. DigiRust's own 2 MiB
+block, 0x4464BBF0..0x4484BBF0, is stock heap.
 
 ## Rebuilding the resources
 
@@ -67,5 +83,6 @@ script.
 
 ## Licence
 
-All of it is w0ts' own code, under the MIT licence like DigiRust: the layer (`multitone/csrc`: `drmt.c`, `drmt.S`
-and the start-up loader `drld.S`), `layer_code.json` (what they compile to) and the two scripts.
+All of it is under the MIT licence like DigiRust. The layer (`multitone/csrc`), `layer_code.json` (what it compiles
+to) and the two scripts are w0ts' own code. `multitone/vendor/csrc` is Multitone's shared C, also w0ts' code,
+offered here under MIT (`multitone/vendor/LICENSE`).
