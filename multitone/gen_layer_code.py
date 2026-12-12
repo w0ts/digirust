@@ -29,21 +29,23 @@ ENTRIES = ["drmt_ui", "drmt_poll", "drmt_healthy", "drmt_desc"]
 SYMBOLS = ENTRIES + ["drmt_state", "drmt_calls"]
 SITES = {"ui": {"va": 0x4002E464, "stock": "4eb94011d5d4", "op": "4eb9", "to": "drmt_ui"}}
 AREA_VA = 0x403495A0            # the layer's DNFW area: right after DigiRust 1.6.0's MAIN OS (3,445,152 B)
-STOCK_AREA_VA = 0x4030C980      # where dn2-wishes' loader looks for it (right after stock 1.12's image)
+# the start-up loader (csrc/drld.S, w0ts' own): stock 1.12 facts build_layer.py checks before it writes anything
+CALLS_VA = 0x4000053E           # the start-up code's `jsr data_init ; jsr bss_clear`
+CALLS_STOCK = "4ebaff1c4ebaff6e"
+CAVE_VA, CAVE_CAP = 0x4028DFAE, 138   # zeros in stock 1.12 and in DigiRust 1.6.0
+LINK_VA = 0x4028DFB0            # the loader's start (longword-aligned, inside the cave)
 
 
-def platform() -> dict:
-    """dn2-wishes' platform loader for 1.12 (dnfw.mods.platform, csrc/runtime/loader.S) with its area address moved
-    from stock's image end to DigiRust's: the same 132 bytes, the two `lea DNFW_AREA` operands changed"""
-    P = importlib.import_module("dnfw.mods.platform")
-    spec = P.SPEC
-    loader = bytes.fromhex(spec["loader"])
-    old, new = STOCK_AREA_VA.to_bytes(4, "big"), AREA_VA.to_bytes(4, "big")
-    if spec["area_va"] != STOCK_AREA_VA or loader.count(old) != 2 or new in loader:
-        raise SystemExit("dnfw's 1.12 loader is not the one this layer was made for (two lea DNFW_AREA operands)")
-    return {"calls_va": spec["calls_va"], "calls_stock": spec["calls_stock"], "hook": spec["hook"],
-            "cave_va": spec["cave_va"], "cave_cap": spec["cave_cap"], "link_va": spec["link_va"],
-            "area_va": AREA_VA, "runtime_va": spec["runtime_va"], "loader": loader.replace(old, new).hex()}
+def platform(cbuild) -> dict:
+    """the start-up loader (csrc/drld.S) linked at LINK_VA, and the start-up calls' replacement: jsr drld_entry ; nop"""
+    ld = cbuild.build([SRC / "drld.S"], base=LINK_VA, entries=["drld_entry"], defines={"AREA_VA": hex(AREA_VA)})
+    if ld.symbols["drld_entry"] != LINK_VA or ld.bss:
+        raise SystemExit("drld: its entry is not its first byte, or it has BSS")
+    if LINK_VA + len(ld.image) > CAVE_VA + CAVE_CAP:
+        raise SystemExit(f"drld: {len(ld.image)} B do not fit the cave")
+    hook = bytes.fromhex("4eb9") + LINK_VA.to_bytes(4, "big") + bytes.fromhex("4e71")
+    return {"calls_va": CALLS_VA, "calls_stock": CALLS_STOCK, "hook": hook.hex(), "cave_va": CAVE_VA,
+            "cave_cap": CAVE_CAP, "link_va": LINK_VA, "area_va": AREA_VA, "loader": ld.image.hex()}
 
 
 def descriptor(reg_dir: pathlib.Path):
@@ -83,7 +85,7 @@ def main() -> int:
     spec = {"what": "DigiRust for Multitone: the layer's CODE chunk (multitone/csrc), made by gen_layer_code.py",
             "number": NUMBER, "version": VERSION, "date": DATE, "load": DRMT_LOAD, "bss": code.bss, "init": 0,
             "text_end": code["__text_end"], "const_end": code["__data_start"], "end": end,
-            "symbols": {k: code[k] for k in SYMBOLS}, "sites": SITES, "platform": platform(),
+            "symbols": {k: code[k] for k in SYMBOLS}, "sites": SITES, "platform": platform(cbuild),
             "descriptor": blob.hex(), "code": image.hex()}
     text = (json.dumps(spec, indent=1) + "\n").encode()
     if a.check:

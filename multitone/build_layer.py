@@ -6,8 +6,8 @@ Standard library only. From the official OS 1.12 file: its MAIN OS (the bundled 
 own recipe applied (Resources/firmware-patch.json, verified as the patchers verify it), then the layer from
 multitone/layer_code.json:
 
-  - the start-up calls at 0x4000053E (`jsr data_init ; jsr bss_clear`) become one call of the platform loader, in the
-    clean cave at 0x4028DFAE (dn2-wishes' csrc/runtime/loader.S, its area address moved to DigiRust's image end);
+  - the start-up calls at 0x4000053E (`jsr data_init ; jsr bss_clear`) become one call of the layer's start-up loader
+    (multitone/csrc/drld.S, w0ts' own, MIT) in the clean cave at 0x4028DFAE;
   - the layer's DNFW area (one CODE chunk) appended after DigiRust's MAIN OS;
   - one site per hook in layer_code.json "sites" (stock bytes checked first).
 
