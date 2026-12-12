@@ -12,6 +12,8 @@ under the MIT licence:
                   slotchk.h slotchk112.S slotchk112.c stamp.c svstub.S svstub.c
   csrc/multitone: fgsites.h guest.h guestrx.c hlrec.h msg.c mt.h progress.h s1.h s1quest.c
   csrc/safemode:  stock7.h
+  csrc/devtest:   devtest.c devtest.h whitelist.c (Wishes' test channel; devtest.c's one change: its BUILDINFO label
+                  can be set at run time, DT_LABEL_RUNTIME)
 
 lookup3_dt2.h implements Bob Jenkins' lookup3 hash, which its author placed in the public domain.
 

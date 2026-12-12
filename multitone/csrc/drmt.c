@@ -16,7 +16,7 @@
  *   drmt_boot     (drmt.S drmt_late, 0x400CF0F2) the working project's check before stock reads it (boot112.c)
  *   drmt_ui       the UI loop's redraw test (0x4002E464, `jsr 0x4011D5D4` -> `jsr drmt_ui`): stock's isDirty, then
  *                 the healthy report, the receiver (guestrx.c), the LOAD / NEW question (s1quest.c), the slot check
- *                 (slotchk112.c), the cells (drcell.c) and DRSS (drset.c)
+ *                 (slotchk112.c), the cells (drcell.c), DRSS (drset.c) and the test channel's poll (drdbg.c)
  *   drmt_healthy  booted by the Multitone kernel: the root's pending and tries cleared after 30 s of UI, so stage 1
  *                 keeps booting this pick (spec/boot-rule.md 4). Booted directly, nothing is read or written. */
 
@@ -126,6 +126,7 @@ void drmt_boot(void)
     struct mt_self me;
     drmt_mem.desc_ok = mt_desc_self(drmt_desc, sizeof drmt_desc, &me) == 0;
     drmt_mem.fallen = !digirust_runs();
+    drdbg_boot(drmt_mem.fallen);                  /* the test channel's label says it (drdbg.c) */
     drmt_mem.member = drmt_mem.desc_ok;
     if (drmt_mem.member)
         mt112_boot();
@@ -214,6 +215,7 @@ int drmt_ui(void *screen)
 {
     int r = ISDIRTY(screen);
     drmt_poll();
+    r |= dt_poll();                               /* the test channel (drdbg.c): its keys, the auto-disarm */
     mt_rx_poll();
     drmt_set_poll();
     if (!drmt_mem.member)

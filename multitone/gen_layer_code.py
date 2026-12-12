@@ -30,14 +30,20 @@ SOURCES = [SRC / "drmt.c", SRC / "drcell.c", SRC / "drset.c", SRC / "drmt.S", SR
            V / "mtdata/record.c", V / "mtdata/stamp.c", V / "mtdata/boot.c", V / "mtdata/boot112.c",
            V / "mtdata/slotchk.c", V / "mtdata/slotchk112.c", V / "mtdata/boot112.S", V / "mtdata/slotchk112.S",
            V / "mtdata/svstub.c", V / "mtdata/svstub.S",
-           V / "multitone/s1quest.c", V / "multitone/guestrx.c", V / "multitone/msg.c"]
-INCLUDE = [SRC, V / "mtdata", V / "multitone"]
+           V / "multitone/s1quest.c", V / "multitone/guestrx.c", V / "multitone/msg.c",
+           # the test channel (2026-12-12, the User: "you need to be able to debug alone"): Wishes' csrc/devtest, built
+           # as Multitone stage 1 builds it (DT_STAGE1: no profiler, monitor, fault records or glass edit), drdbg.c's glue
+           SRC / "drdbg.c", V / "devtest/devtest.c", V / "devtest/whitelist.c"]
+INCLUDE = [SRC, V / "mtdata", V / "multitone", V / "devtest"]
 DEFINES = {"MT112_DMA": "({ extern unsigned char drmt_dma[]; drmt_dma; })",   # boot112.c: its sector (BSS)
            "MT_RX_NUMBER": f"{NUMBER}u",          # guestrx.c: INFO's registry number
            "MT_RX_NO_PAUSE": "1",                 # no install box (DigiRust has no page of its own for it)
            "MT_RX_NO_HEALTHY": "1",               # INFO's healthy words are drmt.c's report:
            "mtg_state": "drmt_state", "mtg_calls": "drmt_calls",
-           "MT_RX_REMOTE": "({ extern unsigned char drmt_remote; drmt_remote != 0u; })"}   # RESTART: REMOTE CONTROL
+           "MT_RX_REMOTE": "({ extern unsigned char drmt_remote; drmt_remote != 0u; })",   # RESTART: REMOTE CONTROL
+           "DT_STAGE1": "1", "DT_LABEL_RUNTIME": "1",   # devtest.c: stage 1's build; its label set by drdbg.c
+           "MOD_VERSION": '"' + VERSION + '"',          # BUILDINFO's version
+           "set_remote": "drmt_remote"}                 # devtest.c: REMOTE CONTROL (drset.c) gates the channel
 # (stock VA, stock 1.12's bytes there, also DigiRust's: the opcode, the symbol, what): a jsr / jmp over whole
 # instructions, nops to their length (build_layer.py); the UI site's push before it and test after it are checked too
 SITES = {
@@ -56,12 +62,13 @@ SITES = {
     "usb": (0x40105220, "205242a72f06", "4ef9", "drs_rebuild", "USB CONFIG's rebuild (the REMOTE CONTROL row)"),
 }
 CONTEXT = [(0x4002E462, "2f0a"), (0x4002E46A, "588f4a00")]
-ENTRIES = sorted({s[3] for s in SITES.values()} | {"drmt_desc", "drmt_healthy", "drmt_poll"})
+ENTRIES = sorted({s[3] for s in SITES.values()} | {"drmt_desc", "drmt_healthy", "drmt_poll", "drmt_head"})
 SYMBOLS = ENTRIES + ["drmt_state", "drmt_calls", "drmt_mem", "drmt_remote", "drs_reads", "drs_writes", "drs_items",
                      "drs_changes", "mt112_state", "mt112_armed", "mt112_asked", "mt_sc_state", "mt_sc_checks",
                      "mt_rx", "mt1_switches", "smp_er_lock", "drs_label", "drmt_boot", "drmt_ps_load", "drmt_ps_save",
                      "drmt_cells_poll", "drmt_set_poll", "mt112_slot_written", "mt112_slot_writes", "mt_sc_asks",
-                     "mt_sc_line", "mt_sc_why", "mt_sc_no", "mt_sc_yes", "mt_sc_loads", "mt_ro_bits", "mt_ro_refusals"]
+                     "mt_sc_line", "mt_sc_why", "mt_sc_no", "mt_sc_yes", "mt_sc_loads", "mt_ro_bits", "mt_ro_refusals",
+                     "drmt_rx", "dt_rx", "dt_poll", "dt_sw", "dt_build_label", "drdbg_boot"]
 AREA_VA = 0x403495A0            # the layer's DNFW area: right after DigiRust 1.6.0's MAIN OS (3,445,152 B)
 # the start-up loader (csrc/drld.S, w0ts' own): stock 1.12 facts build_layer.py checks before it writes anything
 CALLS_VA = 0x4000053E           # the start-up code's `jsr data_init ; jsr bss_clear`
@@ -125,6 +132,9 @@ def main() -> int:
     good, _ = I.find(image)                     # (the shared C's magic compares are 'MTFW' too: they do not check)
     if image[at:at + len(blob)] != blob or [o for o, _ in good] != [at]:
         raise SystemExit("the chunk does not hold exactly one descriptor, at drmt_desc")
+    if code["drmt_head"] != DRMT_LOAD or image[:8] != b"DRST\x00\x00\x00\x01" \
+            or int.from_bytes(image[8:12], "big") != code["drmt_mem"]:
+        raise SystemExit("drmt_head ('DRST', version 1, &drmt_mem) is not the chunk's first bytes (drdbg.c)")
     spec = {"what": "DigiRust for Multitone: the layer's CODE chunk (multitone/csrc), made by gen_layer_code.py",
             "number": NUMBER, "version": VERSION, "date": DATE, "load": DRMT_LOAD, "bss": code.bss, "init": 0,
             "text_end": code["__text_end"], "const_end": code["__data_start"], "end": end,

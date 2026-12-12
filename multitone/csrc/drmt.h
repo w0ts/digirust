@@ -41,6 +41,8 @@ void drmt_copy(u8 *d, const u8 *s, u32 n);
 
 void drmt_cells_poll(void);                      /* drcell.c: the UI loop's cell read or write */
 void drmt_set_poll(void);                        /* drset.c: DRSS read once, written after a change */
+void drdbg_boot(u32 fallen);                    /* drdbg.c: the test channel's label */
+int dt_poll(void);                              /* vendor devtest.c: once a UI pass */
 extern u8 drmt_remote;                           /* drset.c: REMOTE CONTROL, 1 ON (the receiver's RESTART), 0 OFF */
 
 #endif

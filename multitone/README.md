@@ -41,8 +41,8 @@ falls back to plain stock (its sites put back).
 
 ## The layer: a full Multitone member
 
-`csrc/` is the glue (w0ts, MIT); `vendor/csrc/` is Multitone's shared C (`vendor/LICENSE`), dn2-wishes' files as they
-are but for three sector buffers moved to BSS (below). Stage
+`csrc/` is the glue (w0ts, MIT); `vendor/csrc/` is Multitone's shared C and Wishes' test channel (`vendor/LICENSE`),
+dn2-wishes' files as they are but for three sector buffers moved to BSS (below) and the test channel's run-time label. Stage
 1's stock 1.12 member (dn2-wishes `csrc/multitone/s1member.c`) is the model.
 
 - **Identity** (`drmt.c`): the MTFW descriptor (Multitone `spec/identity.md` 3.4): line 6, version 1.6.0, no machine
@@ -61,10 +61,20 @@ are but for three sector buffers moved to BSS (below). Stage
 - **REMOTE CONTROL** (`drset.c`, `drusb.S`): a fourth row in SETTINGS > SYSTEM > USB CONFIG, as in Wishes. ON by
   default; a FACTORY RESET turns it OFF. Kept in `DRSS`, DigiRust's own settings sector, the first sector of its
   +Drive range END-0xFFF..END-0x800 (registry line 6): `'DRSS'`, version 1, flags (bit 0: OFF), check.
+- **The test channel** (`drdbg.c`, vendored `devtest/devtest.c` and `whitelist.c`): Wishes' SysEx commands 33..42
+  (F0 00 20 3C 7D 01, USB only), so dn2-wishes' `tools/dn2tools` and `scripts/remote_yes.py` read the unit and, once
+  armed, press its keys: BUILDINFO, SWITCH, PEEK (the whitelist), COUNTERS, TRACE, STATE, SCREEN, ARM and KEY. Built
+  as Multitone stage 1 builds it: no profiler, debug monitor, fault records or glass inversion. REMOTE CONTROL gates
+  it as in Wishes: while OFF only BUILDINFO, COUNTERS, TRACE, STATE and the switches' reads answer, and an armed
+  channel disarms. Nothing is armed at power-on; it disarms after 300 s without a command.
+  **Is DigiRust running?** BUILDINFO's label says it: `digirust-on` (DigiRust installed itself), `digirust-stock`
+  (it fell back to plain stock 1.12), `digirust-mt` (before the power-on check). The chunk's first bytes,
+  `drmt_head` at 0x46740000, are `'DRST'`, version 1, then the addresses of `drmt_mem` (member, desc_ok, fallen, ...:
+  `csrc/drmt.h`) and `drmt_remote`, for PEEK.
 - **The healthy report** (`drmt.c`): after 30 s of UI, only when the Multitone kernel booted it, it clears the
   root's pending and tries, so stage 1 keeps this pick. Flashed as the OS (no stage 1), it reads and writes nothing.
 
-RAM: the chunk 0x46740000..0x4674816c (28,812 bytes of image, then 4,320 bytes of BSS: the sector buffers stock's
+RAM: the chunk 0x46740000..0x4674a2f4 (36,844 bytes of image, then 4,872 bytes of BSS: the sector buffers stock's
 +Drive driver reads and writes by DMA live in BSS, never in the image: the layer's own, boot112.c's, and the three in
 the vendored C, slotchk112.c `head` and `stamp` and guestrx.c `sec`, which dn2-wishes keeps in `.data`). It is outside everything stock 1.12 writes (dn2-wishes'
 measured map and the +Drive bounce buffer), inside registry line 6's RAM 0x46740000..0x46800000. DigiRust's own 2 MiB
