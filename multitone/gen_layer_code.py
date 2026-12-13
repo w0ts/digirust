@@ -25,17 +25,22 @@ NUMBER = 6                      # registry line 6: w0ts . DigiRust
 VERSION = "1.6.0"               # DigiRust's release this layer sits on
 DATE = "2026-12-11"             # the build date in the descriptor (layout 2); fixed so the recipe is reproducible
 OLDEST = "1.6.0"                # the first DigiRust whose projects carry its stamp
-V = HERE / "vendor" / "csrc"   # Multitone's shared C (w0ts, MIT here: multitone/vendor/LICENSE; its DMA sectors in BSS)
+# Multitone's shared C: the Multitone kit, a git submodule pinned to a commit (third_party/multitone/kit/README.md;
+# AGPL-3.0-or-later OR MIT, kit/LICENSE). A fresh checkout: git submodule update --init third_party/multitone
+V = HERE.parent / "third_party" / "multitone" / "kit" / "csrc"
 SOURCES = [SRC / "drmt.c", SRC / "drcell.c", SRC / "drset.c", SRC / "drmt.S", SRC / "drusb.S",
            V / "mtdata/record.c", V / "mtdata/stamp.c", V / "mtdata/boot.c", V / "mtdata/boot112.c",
            V / "mtdata/slotchk.c", V / "mtdata/slotchk112.c", V / "mtdata/boot112.S", V / "mtdata/slotchk112.S",
            V / "mtdata/svstub.c", V / "mtdata/svstub.S",
+           V / "mtdata/sidecar.c",                  # SIDECAR (16): its own copy (MT_SV_OWN)
            V / "multitone/s1quest.c", V / "multitone/guestrx.c", V / "multitone/msg.c",
            # the test channel (2026-12-12, the User: "you need to be able to debug alone"): Wishes' csrc/devtest, built
            # as Multitone stage 1 builds it (DT_STAGE1: no profiler, monitor, fault records or glass edit), drdbg.c's glue
            SRC / "drdbg.c", V / "devtest/devtest.c", V / "devtest/whitelist.c"]
 INCLUDE = [SRC, V / "mtdata", V / "multitone", V / "devtest"]
 DEFINES = {"MT112_DMA": "({ extern unsigned char drmt_dma[]; drmt_dma; })",   # boot112.c: its sector (BSS)
+           "MT_SEC_BSS": "1",                     # guestrx.c sec, slotchk112.c head/stamp: in BSS (stock's DMA fills them)
+           "MT_SV_OWN": "1",                      # svstub.S: no forwarders; SIDECAR answered without stage 1
            "MT_RX_NUMBER": f"{NUMBER}u",          # guestrx.c: INFO's registry number
            "MT_RX_NO_PAUSE": "1",                 # no install box (DigiRust has no page of its own for it)
            "MT_RX_NO_HEALTHY": "1",               # INFO's healthy words are drmt.c's report:

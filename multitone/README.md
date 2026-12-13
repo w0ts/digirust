@@ -8,7 +8,7 @@ registry line 6 (`w0ts . DigiRust`, id `DRST`).
 `Digitone_II_OS1.12_DigiRust.syx` (sha256 `161249fa…`), byte for byte. "DigiRust for Multitone" is a checkbox in the
 macOS app and on the browser page (and `DigiRust --patch-multitone stock.syx out.syx` on the command line). It gives
 `Digitone_II_OS1.12_DigiRust_Multitone.syx`, sha256
-`649dccd73bae66871d76f819e2d58a139bf889fba9ec6f910c5164d6e331939a`, and both patchers give the same bytes from the
+`6b84cf6e9f863ed5d2e55b9edc971b0b9191c0e8ea31eeb6815e6584ac24458d`, and both patchers give the same bytes from the
 same official file.
 
 ## How it is made
@@ -41,9 +41,14 @@ falls back to plain stock (its sites put back).
 
 ## The layer: a full Multitone member
 
-`csrc/` is the glue (w0ts, MIT); `vendor/csrc/` is Multitone's shared C and Wishes' test channel (`vendor/LICENSE`),
-dn2-wishes' files as they are but for three sector buffers moved to BSS (below) and the test channel's run-time label. Stage
-1's stock 1.12 member (dn2-wishes `csrc/multitone/s1member.c`) is the model.
+`csrc/` is the glue (w0ts, MIT). Multitone's shared C and Wishes' test channel come from the **Multitone kit**, a git
+submodule at `third_party/multitone` pinned to a commit (its `kit/csrc/`, `kit/README.md`): the one copy every
+Multitone firmware builds from, never a copy kept here. A fresh checkout needs `git submodule update --init
+third_party/multitone` before `gen_layer_code.py` runs. The layer sets the kit's switches for a member (`kit/README.md`,
+"Build switches"): `MT_RX_NUMBER` (6), `MT_RX_NO_PAUSE`, `MT_RX_NO_HEALTHY`, `MT_RX_REMOTE`, `MT_SEC_BSS` (three sector
+buffers in BSS, below), `DT_STAGE1` with `DT_LABEL_RUNTIME` (the test channel's run-time label) and `MT_SV_OWN` (its
+own copy of the sample sidecar code, below). Stage 1's stock 1.12 member (dn2-wishes `csrc/multitone/s1member.c`) is
+the model.
 
 - **Identity** (`drmt.c`): the MTFW descriptor (Multitone `spec/identity.md` 3.4): line 6, version 1.6.0, no machine
   types of its own (it runs stock's 0..4); it opens Elektron's projects from 1.0 to 1.12 and its own. There is exactly
@@ -56,14 +61,17 @@ dn2-wishes' files as they are but for three sector buffers moved to BSS (below) 
   stock's own YES / NO window. DigiRust keeps no state of its own in a project: what it generates is stock's own data
   (kits, sounds, patterns) saved by stock's savers, its values reset at restart, and it has no site in the settings'
   LOAD or SAVE; so nothing is remapped and its stamp lists stock's machine types.
-- **The 7D 03 receiver** (`vendor/csrc/multitone/guestrx.c`): install into a slot, PICK, FORGET, ROUTE, NOTE and
+- **The 7D 03 receiver** (the kit's `multitone/guestrx.c`): install into a slot, PICK, FORGET, ROUTE, NOTE and
   RESTART from the Multitone manager. RESTART only while REMOTE CONTROL is ON. A BEGIN2 is checked against the
   guest-size limits the booting stage 1 publishes (its services entry MT_SV_LIMITS, stage 1 1.1.0), else the compiled
-  ones, so a later stage 1 can raise them without a new DigiRust build.
+  ones, so a later stage 1 can raise them without a new DigiRust build. **SIDECAR** (command 16, the sample sidecar,
+  Multitone `spec/sample-sidecar.md` 6.1) is answered by the layer's own copy of the sidecar code (the kit's
+  `mtdata/sidecar.c`, built with `MT_SV_OWN`: no forwarders to stage 1's services), so it works with or without
+  stage 1, and INFO's capability bit 5 (SIDECAR) is always set.
 - **REMOTE CONTROL** (`drset.c`, `drusb.S`): a fourth row in SETTINGS > SYSTEM > USB CONFIG, as in Wishes. ON by
   default; a FACTORY RESET turns it OFF. Kept in `DRSS`, DigiRust's own settings sector, the first sector of its
   +Drive range END-0xFFF..END-0x800 (registry line 6): `'DRSS'`, version 1, flags (bit 0: OFF), check.
-- **The test channel** (`drdbg.c`, vendored `devtest/devtest.c` and `whitelist.c`): Wishes' SysEx commands 33..42
+- **The test channel** (`drdbg.c`, the kit's `devtest/devtest.c` and `whitelist.c`): Wishes' SysEx commands 33..42
   (F0 00 20 3C 7D 01, USB only), so dn2-wishes' `tools/dn2tools` and `scripts/remote_yes.py` read the unit and, once
   armed, press its keys: BUILDINFO, SWITCH, PEEK (the whitelist), COUNTERS, TRACE, STATE, SCREEN, ARM and KEY. Built
   as Multitone stage 1 builds it: no profiler, debug monitor, fault records or glass inversion. REMOTE CONTROL gates
@@ -76,9 +84,9 @@ dn2-wishes' files as they are but for three sector buffers moved to BSS (below) 
 - **The healthy report** (`drmt.c`): after 30 s of UI, only when the Multitone kernel booted it, it clears the
   root's pending and tries, so stage 1 keeps this pick. Flashed as the OS (no stage 1), it reads and writes nothing.
 
-RAM: the chunk 0x46740000..0x4674a40c (37,124 bytes of image, then 4,872 bytes of BSS: the sector buffers stock's
+RAM: the chunk 0x46740000..0x4674a53c (37,428 bytes of image, then 4,872 bytes of BSS: the sector buffers stock's
 +Drive driver reads and writes by DMA live in BSS, never in the image: the layer's own, boot112.c's, and the three in
-the vendored C, slotchk112.c `head` and `stamp` and guestrx.c `sec`, which dn2-wishes keeps in `.data`). It is outside everything stock 1.12 writes (dn2-wishes'
+the kit's C, slotchk112.c `head` and `stamp` and guestrx.c `sec`, in BSS by `MT_SEC_BSS`; dn2-wishes keeps them elsewhere). It is outside everything stock 1.12 writes (dn2-wishes'
 measured map and the +Drive bounce buffer), inside registry line 6's RAM 0x46740000..0x46800000. DigiRust's own 2 MiB
 block, 0x4464BBF0..0x4484BBF0, is stock heap.
 
@@ -96,5 +104,7 @@ script.
 ## Licence
 
 All of it is under the MIT licence like DigiRust. The layer (`multitone/csrc`), `layer_code.json` (what it compiles
-to) and the two scripts are w0ts' own code. `multitone/vendor/csrc` is Multitone's shared C, also w0ts' code,
-offered here under MIT (`multitone/vendor/LICENSE`).
+to) and the two scripts are w0ts' own code. The Multitone kit (`third_party/multitone/kit`, Multitone's shared C) is
+also w0ts' code, offered under AGPL-3.0-or-later OR MIT at your choice (`third_party/multitone/kit/LICENSE`); DigiRust
+takes it under MIT. The rest of the Multitone repository the submodule checks out stays AGPL-3.0-or-later and is not
+part of DigiRust's build.
